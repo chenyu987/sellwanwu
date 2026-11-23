@@ -54,6 +54,8 @@ select add_attribute('lighting', 'voltage', 'Voltage', '电压', 'select', '["11
 - `supabase/migrations/20261123133758_001_schema.sql` 表结构、校验、视图
 - `supabase/migrations/20261123133842_002_seed_categories.sql` 珠宝 7 个、家具 6 个品类及属性
 - `supabase/migrations/20261123143000_003_assets_and_marketing_posts.sql` 共用素材库、营销帖子
+- `supabase/migrations/20261123154202_004_admin_access.sql` 管理页面登录权限（`app_admins` + 每张表的 `admin_all` policy）
+- `supabase/functions/r2-presign/` 上传用的临时地址（R2 密钥只在这里）
 - `supabase/seed/sample_posts.sql` 两条示例帖子
 - `supabase/seed/sample_products.sql` 两个示例商品（戒指 9 个 SKU、沙发 2 个 SKU），标签 `sample`，可删
 
@@ -72,4 +74,4 @@ select add_attribute('lighting', 'voltage', 'Voltage', '电压', 'select', '["11
 
 - Shopify 同步：按 `site_products.sync_status = 'pending'` 推送，属性 → metafields（namespace `specs`），SKU 级属性 → 选项，用 `external_id` 做更新。Aurelle 店的 API 目前暂停，恢复后才能实测。
 - 把 Aurelle 现有 12 个商品导进来（同样等 API 恢复）。
-- 上传工具：把图片传到 R2 并写入 `assets` 表。
+- ~~上传工具~~：已做进管理页面（`admin/`）。
