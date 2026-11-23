@@ -11,13 +11,14 @@ Supabase 项目：**product-master**（免费版，区域 us-west-1，ref `ewrom
 | `attribute_definitions` | 每个品类的属性模板（名字、类型、单位、可选值、是否必填、商品级还是 SKU 级） |
 | `products` | 所有商品共有的字段 + `attributes`（JSON，按模板校验） |
 | `variants` | SKU：成本（默认 CNY）、零售价（默认 USD）、重量、包装尺寸、SKU 级属性（戒圈、金属、颜色） |
-| `media` | 图片/视频地址（文件放 Cloudflare R2，这里只存 URL） |
+| `assets` | 素材库：所有图片/视频的地址（文件放 Cloudflare R2），商品和帖子共用 |
+| `product_media` | 商品用哪些素材、排第几（可指定某个 SKU） |
 | `suppliers` | 供应商、是否代发、交期 |
 | `product_translations` | 多语言标题/描述 |
 | `sites` | 网站/渠道（现在有 Aurelle Shopify） |
 | `site_products` / `site_variants` | 哪个商品上哪个站、该站的标题/价格覆盖、Shopify ID、同步状态 |
 
-视图：`product_overview`（总览）、`category_paths`（品类全路径）、`invalid_products`（改了模板后不再合规的旧商品）。
+视图：`product_overview`（商品总览）、`post_overview`（帖子总览）、`category_paths`（品类全路径）、`invalid_products`（改了模板后不再合规的旧商品）。
 
 ## 不同品类的不同属性怎么处理
 
@@ -34,10 +35,26 @@ select add_attribute('lighting', 'bulb_base', 'Bulb Base', '灯头', 'select', '
 select add_attribute('lighting', 'voltage', 'Voltage', '电压', 'select', '["110-120V","220-240V","Universal"]', p_required => true);
 ```
 
+## 营销内容
+
+营销帖子不是商品，所以单独放在 `marketing_posts`，和商品库共用同一个素材库。
+
+| 表 | 存什么 |
+|---|---|
+| `marketing_posts` | 一行一条帖子：渠道（小红书、朋友圈、公众号、视频号、抖音、Instagram…）、用哪个号发、主题（如"雪票"）、标题、正文、话题标签、状态、计划/实际发布时间、发布链接、数据（浏览、点赞、收藏、评论） |
+| `post_assets` | 帖子配图/视频，可标封面 |
+| `post_products` | 帖子提到的商品（可选，大部分帖子不用关联） |
+
+状态流转：`idea` 想法 → `draft` 草稿 → `ready` 待发 → `scheduled` 已排期（必须填时间）→ `published` 已发（自动记发布时间）→ `archived` 归档。
+
+素材路径约定：商品图 `products/<handle>/...`，帖子图 `posts/<年-月>/...`。
+
 ## 文件
 
 - `supabase/migrations/20261123133758_001_schema.sql` 表结构、校验、视图
 - `supabase/migrations/20261123133842_002_seed_categories.sql` 珠宝 7 个、家具 6 个品类及属性
+- `supabase/migrations/20261123143000_003_assets_and_marketing_posts.sql` 共用素材库、营销帖子
+- `supabase/seed/sample_posts.sql` 两条示例帖子
 - `supabase/seed/sample_products.sql` 两个示例商品（戒指 9 个 SKU、沙发 2 个 SKU），标签 `sample`，可删
 
 两个 migration 已经应用到线上 product-master，版本号和文件名一致，以后可以直接用 Supabase CLI（`supabase db push`）接着加。
@@ -49,7 +66,7 @@ select add_attribute('lighting', 'voltage', 'Voltage', '电压', 'select', '["11
 - S3 接口：`https://e2a2c61d0baf2f51efe050f42fb0c616.r2.cloudflarestorage.com`，region `auto`
 - 读写密钥：token `sellwanwu-media-rw`（只能读写这个 bucket），存在 Supabase Edge Function secrets 里：`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`
 
-图片路径约定：`products/<handle>/<序号>.jpg`。`media.url` 存公开地址，`media.storage_key` 存路径。换自定义域名时只要批量替换 `url` 的前缀。
+`assets.url` 存公开地址，`assets.storage_key` 存 R2 路径。换自定义域名时只要批量替换 `url` 的前缀。
 
 ## 下一步
 
