@@ -72,4 +72,4 @@ select add_attribute('lighting', 'voltage', 'Voltage', '电压', 'select', '["11
 
 - Shopify 同步：按 `site_products.sync_status = 'pending'` 推送，属性 → metafields（namespace `specs`），SKU 级属性 → 选项，用 `external_id` 做更新。Aurelle 店的 API 目前暂停，恢复后才能实测。
 - 把 Aurelle 现有 12 个商品导进来（同样等 API 恢复）。
-- 上传工具：把图片传到 R2 并写入 `media` 表。
+- 上传工具：把图片传到 R2 并写入 `assets` 表。
