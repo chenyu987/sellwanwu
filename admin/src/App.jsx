@@ -147,7 +147,6 @@ export default function App() {
          section === 'design' ? <Designer id={id} /> :
          <Products id={id} />}
       </main>
-      <UpdateBanner />
       <Toaster />
     </>
   )
@@ -155,7 +154,7 @@ export default function App() {
 
 // 上线新版本后提示“点这里更新”：服务器上的 version.json 和页面自己的版本号不一样就显示。
 // 打开、切回 App、每 5 分钟各检查一次（加到主屏幕的 App 不会自己刷新，所以要这个）。
-function UpdateBanner() {
+export function UpdateBanner() {
   const [next, setNext] = useState(null)
   useEffect(() => {
     const check = async () => {
