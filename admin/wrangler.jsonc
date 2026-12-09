@@ -1,0 +1,6 @@
+// 管理页面部署到 Cloudflare（Workers 静态网站）：cd admin && npm run build && npx wrangler deploy
+{
+  "name": "sellwanwu",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

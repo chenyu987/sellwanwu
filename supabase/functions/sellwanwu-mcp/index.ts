@@ -10,7 +10,7 @@ const ACCOUNT_ID = "e2a2c61d0baf2f51efe050f42fb0c616";
 const BUCKET = "sellwanwu-media";
 const PUBLIC_BASE = "https://pub-01bf8390a3be447a90736ed7d086efe7.r2.dev";
 const ENDPOINT = `https://${ACCOUNT_ID}.r2.cloudflarestorage.com/${BUCKET}`;
-const ADMIN = "https://chenyu987.github.io/sellwanwu/#";
+const ADMIN = "https://sellwanwu.lucas-yu-chen.workers.dev/#";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },

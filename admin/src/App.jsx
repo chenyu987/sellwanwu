@@ -50,6 +50,7 @@ function Login() {
   return (
     <div className="login">
       <form onSubmit={submit} className="card">
+        <img className="login-logo" src="./logo.svg" alt="" />
         <h1>商品总库 · 管理</h1>
         <label>邮箱<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
         {mode !== 'reset' && (
@@ -130,7 +131,7 @@ export default function App() {
   return (
     <>
       <header className="top">
-        <b className="brand">商品总库</b>
+        <b className="brand"><img src="./logo.svg" alt="" />商品总库</b>
         <nav>
           {tabs.map(([k, label]) => (
             <a key={k} href={'#/' + k} className={section === k || (k === 'assets' && section === 'design') ? 'active' : ''}>{label}</a>
@@ -146,7 +147,35 @@ export default function App() {
          section === 'design' ? <Designer id={id} /> :
          <Products id={id} />}
       </main>
+      <UpdateBanner />
       <Toaster />
     </>
+  )
+}
+
+// 上线新版本后提示“点这里更新”：服务器上的 version.json 和页面自己的版本号不一样就显示。
+// 打开、切回 App、每 5 分钟各检查一次（加到主屏幕的 App 不会自己刷新，所以要这个）。
+function UpdateBanner() {
+  const [next, setNext] = useState(null)
+  useEffect(() => {
+    const check = async () => {
+      try {
+        const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
+        if (!r.ok) return
+        const { build } = await r.json()
+        if (build && build !== __BUILD_ID__) setNext(build)
+      } catch { /* 没网就下次再看 */ }
+    }
+    check()
+    const onShow = () => document.visibilityState === 'visible' && check()
+    document.addEventListener('visibilitychange', onShow)
+    const t = setInterval(check, 5 * 60 * 1000)
+    return () => { document.removeEventListener('visibilitychange', onShow); clearInterval(t) }
+  }, [])
+  if (!next) return null
+  return (
+    <button className="update-banner" onClick={() => location.replace(location.pathname + '?v=' + next + location.hash)}>
+      有新版本 · 点这里更新
+    </button>
   )
 }

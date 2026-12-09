@@ -1,6 +1,6 @@
 # 管理页面
 
-网址（合并并开启 GitHub Pages 之后）：https://chenyu987.github.io/sellwanwu/
+网址：https://sellwanwu.lucas-yu-chen.workers.dev/
 
 在网页上管理商品总库，不用进 Supabase 后台改表：
 

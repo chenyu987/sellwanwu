@@ -1,4 +1,6 @@
-# 管理页面：main 分支上 admin/ 有改动就自动构建并发布到 GitHub Pages
+# 管理页面：main 分支上 admin/ 有改动就自动构建并发布到 Cloudflare（https://sellwanwu.lucas-yu-chen.workers.dev）
+# 需要仓库 Secrets：CLOUDFLARE_API_TOKEN（权限 Workers Scripts: Edit）、CLOUDFLARE_ACCOUNT_ID
+# 没配的时候也可以在本机发布：cd admin && npm run build && npx wrangler deploy
 name: Deploy admin page
 
 on:
@@ -7,17 +9,12 @@ on:
     paths: ['admin/**', '.github/workflows/admin-pages.yml']
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 concurrency:
-  group: pages
+  group: deploy-admin
   cancel-in-progress: true
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -31,16 +28,9 @@ jobs:
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: cloudflare/wrangler-action@v3
         with:
-          path: admin/dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: admin
+          command: deploy

@@ -3,7 +3,8 @@
 项目说明见 [README.md](README.md) 和 [docs/product-master.md](docs/product-master.md)。
 
 - Supabase 项目 id：`ewromaqbzsurhykjlncc`（`product-master`）。改表结构：在 `supabase/migrations/` 加文件，并用 Supabase MCP `apply_migration` 应用到线上；应用后把文件名的时间戳改成 `list_migrations` 里的版本号。
-- 管理页面：`admin/`（React + Vite），本地启动 `cd admin && npm run dev` → http://localhost:5173（`.claude/launch.json` 里叫 `admin`）。
+- 管理页面：`admin/`（React + Vite），本地启动 `cd admin && npm run dev` → http://localhost:5173（`.claude/launch.json` 里叫 `admin`）。线上 https://sellwanwu.lucas-yu-chen.workers.dev（Cloudflare Workers 静态网站，`admin/wrangler.jsonc`）；发布：`cd admin && npm run build && npx wrangler deploy`。每次构建有新版本号（`version.json`），已打开的页面 / 加到主屏幕、Dock 的 App 会提示“有新版本 · 点这里更新”。
+- Logo 是“层”（四层菱形，深色/浅色两版，`admin/public/logo*.svg`；`logo.svg` 跟系统深浅色自动换）。改 logo 要重新生成 `apple-touch-icon.png`、`icon-*.png`、`favicon.png`，而且已经加到主屏幕/Dock 的要重新添加。
 
 ## 收藏小红书帖子（“把这个存成素材 / 存下来 / 更新这个帖子”）
 
