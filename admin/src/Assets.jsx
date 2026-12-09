@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase, must } from './supabase'
+import { go } from './App'
 import { deleteFromR2 } from './upload'
-import { Field, ListInput, Thumb, UploadButton, Modal, toast } from './ui'
+import { Field, ListInput, Thumb, UploadButton, Modal, toast, saveImage, isPhone } from './ui'
 
 const KIND = { image: '图片', video: '视频', model_3d: '3D', document: '文档' }
 const size = (b) => (b == null ? '' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB')
@@ -49,7 +50,7 @@ export default function Assets() {
             const used = a.product_media.length + a.post_assets.length
             return (
               <div key={a.id} className="tile" onClick={() => setEdit(a)}>
-                <Thumb asset={a} size={160} />
+                <div className="tile-img"><Thumb asset={a} size={160} />{a.design && <span className="badge">成图</span>}</div>
                 <div className="small ellipsis"><b>{a.title || a.storage_key}</b></div>
                 <div className="small muted">{KIND[a.kind]} {a.width ? `${a.width}×${a.height}` : ''} {size(a.bytes)}</div>
                 <div className="small muted">{used ? `用在 ${used} 处` : '未使用'}</div>
@@ -88,7 +89,11 @@ function AssetEdit({ asset, onClose, onSaved }) {
 
   return (
     <Modal title="素材" onClose={onClose} footer={<>
-      <button className="danger" onClick={remove}>删除</button><span className="spacer" />
+      <button className="danger" onClick={remove}>删除</button>
+      {a.kind === 'image' && <button onClick={() => { onClose(); go('design/' + a.id) }}>{a.design ? '改文字' : '加文字做成图'}</button>}
+      <span className="spacer" />
+      {a.kind === 'image' && <button onClick={() => saveImage(a.url, (a.title || 'image') + '.' + (a.url.split('.').pop() || 'jpg'))
+        .then((r) => r === 'downloaded' && toast('已下载')).catch((e) => toast(e.message, 'error'))}>{isPhone() ? '存到手机' : '下载'}</button>}
       <button onClick={onClose}>取消</button><button className="primary" onClick={save}>保存</button>
     </>}>
       <div className="asset-preview">
@@ -104,6 +109,7 @@ function AssetEdit({ asset, onClose, onSaved }) {
         地址：<a href={a.url} target="_blank" rel="noreferrer">{a.storage_key || a.url}</a>
         <button className="ghost small" onClick={() => navigator.clipboard.writeText(a.url).then(() => toast('地址已复制'))}>复制</button>
       </p>
+      {a.derived_from && <p className="small muted">这是在另一张素材上加字做成的成图，点“改文字”能接着改。</p>}
       <div className="small">
         {used.length ? used.map(([t, name, href], i) => <div key={i}>{t}：<a href={href} onClick={onClose}>{name}</a></div>) : <span className="muted">没有被商品或帖子用到</span>}
       </div>

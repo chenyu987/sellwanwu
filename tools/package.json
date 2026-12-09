@@ -1,0 +1,12 @@
+{
+  "name": "sellwanwu-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "save-xhs": "node save-xhs.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.45.4",
+    "aws4fetch": "1.0.20"
+  }
+}
