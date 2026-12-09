@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, must } from './supabase'
-import { Field, ListInput, Thumb, AssetPicker, UploadButton, toast, move } from './ui'
+import { Field, ListInput, Thumb, AssetPicker, UploadButton, toast, move, addUse } from './ui'
 import { go } from './App'
 
 const STATUS = { draft: '草稿', active: '在售', archived: '归档' }
@@ -233,6 +233,7 @@ function ProductEditor({ id }) {
         await must(supabase.from('product_media').insert(media.map((m, i) => ({
           product_id: pid, asset_id: m.asset.id, variant_id: m.variant_id || null, alt: m.alt || null, sort_order: i,
         }))))
+        await addUse(media.map((m) => m.asset), 'ecommerce') // 商品图 = 电商
       }
 
       // 上哪些网站
@@ -365,10 +366,10 @@ function ProductEditor({ id }) {
 
       <div className="card">
         <div className="bar"><h3>图片 / 视频</h3><span className="spacer" />
-          <UploadButton folder={folder} onUploaded={(a) => setMedia((m) => [...m, { asset: a }])} />
+          <UploadButton folder={folder} channels={['ecommerce']} onUploaded={(a) => setMedia((m) => [...m, { asset: a }])} />
           <button onClick={() => setPicker(true)}>从素材库选</button>
         </div>
-        {picker && <AssetPicker folder={folder} exclude={media.map((m) => m.asset.id)} onClose={() => setPicker(false)}
+        {picker && <AssetPicker folder={folder} use="ecommerce" exclude={media.map((m) => m.asset.id)} onClose={() => setPicker(false)}
           onPick={(list) => setMedia((m) => [...m, ...list.map((a) => ({ asset: a }))])} />}
         <div className="media-list">
           {media.map((m, i) => (

@@ -189,7 +189,7 @@ async function save(post, opts, env) {
       kind: item.kind, url: `${env.R2_PUBLIC_BASE_URL}/${key}`, storage_key: key, mime_type: type, bytes: buf.length,
       width: size?.width ?? item.width, height: size?.height ?? item.height, duration_s: item.duration_s ?? null,
       title: `${post.title || post.note_id} ${item.kind === 'video' ? '视频' : '图' + (i + 1)}`,
-      source, tags: ['小红书'],
+      source, tags: ['小红书'], channels: ['xiaohongshu'],
     }, { onConflict: 'storage_key' }).select('id').single())
     links.push({ post_id: postId, asset_id: asset.id, role: i === 0 ? 'cover' : item.kind === 'video' ? 'video' : 'image', sort_order: i })
     console.log(`  ${key}  ${Math.round(buf.length / 1024)} KB`)

@@ -66,7 +66,7 @@ function put(url, file, type, onProgress) {
 let corsTried = false
 
 // 上传一个文件到 R2，并在素材库(assets)里建一条记录，返回这条记录
-export async function uploadFile(file, { folder = 'library', title, tags = [], source, onProgress } = {}) {
+export async function uploadFile(file, { folder = 'library', title, tags = [], channels = [], source, onProgress } = {}) {
   const type = guessType(file)
   const kind = kindOf(type)
   const meta = await readMeta(file, kind)
@@ -86,7 +86,7 @@ export async function uploadFile(file, { folder = 'library', title, tags = [], s
   }
   const { data, error } = await supabase.from('assets').insert({
     kind, url: sign.publicUrl, storage_key: sign.key, mime_type: type, bytes: file.size,
-    title: title || file.name.replace(/\.[^.]+$/, ''), tags, source: source || null, ...meta,
+    title: title || file.name.replace(/\.[^.]+$/, ''), tags, channels, source: source || null, ...meta,
   }).select().single()
   if (error) throw new Error(error.message)
   return data

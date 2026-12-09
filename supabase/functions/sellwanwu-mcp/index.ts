@@ -42,6 +42,7 @@ type Tool = {
 
 const POST_FIELDS = "id, channel, origin, status, account, topic, title, body, hashtags, language, scheduled_at, published_at, published_url, metrics, metrics_updated_at, notes, external, created_at, updated_at";
 const STATUS = ["idea", "draft", "ready", "scheduled", "published", "archived"];
+const USES = ["xiaohongshu", "wechat_moments", "ecommerce", "wechat_official", "wechat_channels", "douyin", "weibo", "instagram", "tiktok", "facebook", "pinterest", "youtube", "x", "email", "other"];
 const CHANNELS = ["xiaohongshu", "wechat_moments", "wechat_official", "wechat_channels", "douyin", "weibo", "instagram", "tiktok", "facebook", "pinterest", "youtube", "x", "email", "other"];
 
 async function putR2(key: string, buf: Uint8Array, type: string) {
@@ -169,6 +170,15 @@ const tools: Tool[] = [
           }))));
         }
       }
+      { // 用在这个帖子 = 用在这个平台：给帖子的图补上用途
+        const post = must(await db.from("marketing_posts").select("channel").eq("id", id).single()) as Any;
+        const pas = must(await db.from("post_assets").select("asset:assets(id, channels)").eq("post_id", id)) as Any[];
+        for (const { asset } of pas) {
+          if (asset && USES.includes(post.channel) && !(asset.channels || []).includes(post.channel)) {
+            await db.from("assets").update({ channels: [...(asset.channels || []), post.channel] }).eq("id", asset.id);
+          }
+        }
+      }
       if (a.product_ids) {
         must(await db.from("post_products").delete().eq("post_id", id));
         if (a.product_ids.length) must(await db.from("post_products").insert(a.product_ids.map((p: string) => ({ post_id: id, product_id: p }))));
@@ -219,7 +229,7 @@ const tools: Tool[] = [
           kind: item.kind, url, storage_key: key, mime_type: type, bytes: buf.length,
           width: size?.width ?? item.width, height: size?.height ?? item.height, duration_s: item.duration_s ?? null,
           title: `${post.title || post.note_id} ${item.kind === "video" ? "视频" : "图" + (i + 1)}`,
-          source, tags: ["小红书"],
+          source, tags: ["小红书"], channels: ["xiaohongshu"],
         }, { onConflict: "storage_key" }).select("id").single()) as Any;
         links.push({ post_id: postId, asset_id: asset.id, role: i === 0 ? "cover" : item.kind === "video" ? "video" : "image", sort_order: i });
       }
@@ -236,22 +246,26 @@ const tools: Tool[] = [
   },
   {
     name: "search_assets",
-    description: "搜素材库（图片/视频，文件在 R2）。按标题/标签/来源搜，可按标签、类型筛选。给帖子配图前用它找 asset_id。",
+    description: "搜素材库（图片/视频，文件在 R2）。按标题/标签/来源搜，可按用途、标签、类型筛选。" +
+      "用途 channels：xiaohongshu 小红书 / wechat_moments 朋友圈 / ecommerce 电商，一张图可以有几个用途，空 = 通用。给帖子配图前用它找 asset_id。",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string" },
-        tag: { type: "string", description: "如 帖子背景、小红书" },
+        use: { type: "string", description: "只看这个用途的（加上 include_general 时也包含通用的），如 xiaohongshu / wechat_moments / ecommerce" },
+        include_general: { type: "boolean", default: true, description: "按用途筛时是否也包含没标用途的通用素材" },
+        tag: { type: "string", description: "如 帖子背景、成图" },
         kind: { type: "string", enum: ["image", "video", "model_3d", "document"] },
         limit: { type: "integer", minimum: 1, maximum: 100, default: 30 },
       },
     },
     annotations: { readOnlyHint: true },
     async run(a) {
-      let q = db.from("assets").select("id, kind, url, title, alt, tags, source, width, height, bytes, created_at, product_media(product_id), post_assets(post_id)")
+      let q = db.from("assets").select("id, kind, url, title, alt, tags, channels, source, width, height, bytes, created_at, derived_from, product_media(product_id), post_assets(post_id)")
         .order("created_at", { ascending: false }).limit(a.limit ?? 30);
       if (a.kind) q = q.eq("kind", a.kind);
       if (a.tag) q = q.contains("tags", [a.tag]);
+      if (a.use) q = a.include_general === false ? q.contains("channels", [a.use]) : q.or(`channels.cs.{${a.use}},channels.eq.{}`);
       if (a.query) q = q.or(`title.ilike.${like(a.query)},source.ilike.${like(a.query)},alt.ilike.${like(a.query)}`);
       return (must(await q) as Any[]).map(({ product_media, post_assets, ...x }) => ({
         ...x, used_by_products: product_media.length, used_by_posts: post_assets.length,
@@ -260,19 +274,20 @@ const tools: Tool[] = [
   },
   {
     name: "update_asset",
-    description: "改素材的标题、alt 文字、标签、来源（不改文件本身）。",
+    description: "改素材的标题、alt 文字、标签、用途、来源（不改文件本身）。",
     inputSchema: {
       type: "object",
       properties: {
         id: { type: "string" }, title: { type: "string" }, alt: { type: "string" },
         tags: { type: "array", items: { type: "string" }, description: "整体替换标签" },
+        channels: { type: "array", items: { type: "string", enum: USES }, description: "整体替换用途（可多选，空数组 = 通用）" },
         source: { type: "string" },
       },
       required: ["id"],
     },
     async run(a) {
-      const row: Any = Object.fromEntries(["title", "alt", "tags", "source"].filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
-      return must(await db.from("assets").update(row).eq("id", a.id).select("id, title, alt, tags, source, url").single());
+      const row: Any = Object.fromEntries(["title", "alt", "tags", "channels", "source"].filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
+      return must(await db.from("assets").update(row).eq("id", a.id).select("id, title, alt, tags, channels, source, url").single());
     },
   },
   {
@@ -285,6 +300,7 @@ const tools: Tool[] = [
         title: { type: "string" },
         alt: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
+        channels: { type: "array", items: { type: "string", enum: USES }, description: "用途，可多选；不给 = 通用" },
         source: { type: "string", description: "来源和授权，如 “Wikimedia Commons CC0 · 作者 · 原图链接”" },
       },
       required: ["url", "title"],
@@ -308,8 +324,8 @@ const tools: Tool[] = [
       return must(await db.from("assets").insert({
         kind: type.startsWith("video/") ? "video" : "image", url, storage_key: key, mime_type: type, bytes: buf.length,
         width: size?.width ?? null, height: size?.height ?? null,
-        title: a.title, alt: a.alt ?? null, tags: a.tags ?? [], source: a.source ?? a.url,
-      }).select("id, title, url, width, height, bytes, tags, source").single());
+        title: a.title, alt: a.alt ?? null, tags: a.tags ?? [], channels: a.channels ?? [], source: a.source ?? a.url,
+      }).select("id, title, url, width, height, bytes, tags, channels, source").single());
     },
   },
   {
@@ -332,7 +348,7 @@ const INSTRUCTIONS = `sellwanwu 跨境电商的营销后台。
 - 帖子（marketing_posts）：origin=own 是自己的帖子，origin=collected 是收藏的别人的帖子（主要是小红书），收藏帖子的用途是写新帖子时参考文字。
 - 写新帖子：先 search_posts(origin=collected) 找参考，再 save_post 新建（默认草稿），把参考帖子放进 reference_post_ids；用户在管理页面写帖子页上方能并排看到这些参考。
 - 用户发小红书链接说“存下来/存成素材/更新这个帖子”时用 save_xhs_post。
-- 配图用 search_assets 找 asset_id，save_post 的 assets 第一张当封面。
+- 素材有用途 channels：xiaohongshu 小红书 / wechat_moments 朋友圈 / ecommerce 电商，可多选，空 = 通用。给某个平台配图时 search_assets(use=那个平台) 找 asset_id；save_post 的 assets 第一张当封面，存完会自动给图补上帖子的平台用途。
 - 每次存完把 admin_url 给用户。不能删除东西：要删让用户去管理页面。`;
 
 // ---------------------------------------------------------------- 协议

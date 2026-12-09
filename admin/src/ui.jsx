@@ -16,6 +16,34 @@ export function Toaster() {
   return <div className="toasts">{items.map((t) => <div key={t.id} className={'toast ' + t.kind}>{t.text}</div>)}</div>
 }
 
+// ---------- 素材用途（用在哪：小红书 / 朋友圈 / 电商 …，可多选，空 = 通用） ----------
+export const USES = [['xiaohongshu', '小红书'], ['wechat_moments', '朋友圈'], ['ecommerce', '电商']]
+const OTHER_USES = { wechat_official: '公众号', wechat_channels: '视频号', douyin: '抖音', weibo: '微博', instagram: 'Instagram',
+  tiktok: 'TikTok', facebook: 'Facebook', pinterest: 'Pinterest', youtube: 'YouTube', x: 'X', email: '邮件', other: '其他' }
+export const useLabel = (u) => Object.fromEntries(USES)[u] || OTHER_USES[u] || u
+// 把用途加到这些素材上（已经有的不动）
+export async function addUse(assets, use) {
+  if (!use) return
+  for (const a of assets) {
+    if ((a.channels || []).includes(use)) continue
+    const channels = [...(a.channels || []), use]
+    const { error } = await supabase.from('assets').update({ channels }).eq('id', a.id)
+    if (!error) a.channels = channels
+  }
+}
+export function UseChips({ value = [], onChange, extra = [] }) {
+  const all = [...USES.map(([k]) => k), ...extra.filter((k) => !USES.some(([u]) => u === k))]
+  return (
+    <div className="use-chips">
+      {all.map((k) => {
+        const on = value.includes(k)
+        return <button type="button" key={k} className={'chip' + (on ? ' on' : '')}
+          onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}>{on ? '✓ ' : ''}{useLabel(k)}</button>
+      })}
+    </div>
+  )
+}
+
 // ---------- 小部件 ----------
 export function Field({ label, hint, required, children, wide, group, action }) {
   const Tag = group || action ? 'div' : 'label'
@@ -126,7 +154,7 @@ export function Modal({ title, onClose, children, footer }) {
 }
 
 // ---------- 上传按钮（可多选） ----------
-export function UploadButton({ folder, tags, onUploaded, label = '上传图片/视频', accept = 'image/*,video/*' }) {
+export function UploadButton({ folder, tags, channels, onUploaded, label = '上传图片/视频', accept = 'image/*,video/*' }) {
   const input = useRef()
   const [progress, setProgress] = useState(null)
   async function handle(files) {
@@ -135,7 +163,7 @@ export function UploadButton({ folder, tags, onUploaded, label = '上传图片/�
       try {
         setProgress(`${i + 1}/${list.length} 0%`)
         const asset = await uploadFile(list[i], {
-          folder, tags,
+          folder, tags, channels,
           onProgress: (p) => setProgress(`${i + 1}/${list.length} ${Math.round(p * 100)}%`),
         })
         onUploaded?.(asset)
@@ -157,23 +185,25 @@ export function UploadButton({ folder, tags, onUploaded, label = '上传图片/�
 }
 
 // ---------- 从素材库挑素材 ----------
-export function AssetPicker({ onClose, onPick, folder, exclude = [] }) {
+export function AssetPicker({ onClose, onPick, folder, exclude = [], use }) {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState('')
+  const [only, setOnly] = useState(!!use) // 只看这个用途的和通用的
   const [list, setList] = useState([])
   const [sel, setSel] = useState([])
   async function load() {
     let query = supabase.from('assets').select('*').order('created_at', { ascending: false }).limit(200)
     if (kind) query = query.eq('kind', kind)
+    if (use && only) query = query.or(`channels.cs.{${use}},channels.eq.{}`)
     if (q) query = query.or(`title.ilike.%${q.replace(/[%,()]/g, '')}%,storage_key.ilike.%${q.replace(/[%,()]/g, '')}%`)
     setList(await must(query))
   }
-  useEffect(() => { load().catch((e) => toast(e.message, 'error')) }, [q, kind])
+  useEffect(() => { load().catch((e) => toast(e.message, 'error')) }, [q, kind, only])
   const toggle = (a) => setSel((s) => (s.find((x) => x.id === a.id) ? s.filter((x) => x.id !== a.id) : [...s, a]))
   return (
     <Modal title="从素材库选择" onClose={onClose}
       footer={<>
-        <UploadButton folder={folder} onUploaded={(a) => { setList((l) => [a, ...l]); setSel((s) => [...s, a]) }} label="上传新的" />
+        <UploadButton folder={folder} channels={use ? [use] : []} onUploaded={(a) => { setList((l) => [a, ...l]); setSel((s) => [...s, a]) }} label="上传新的" />
         <span className="spacer" />
         <button onClick={onClose}>取消</button>
         <button className="primary" disabled={!sel.length} onClick={() => { onPick(sel); onClose() }}>添加 {sel.length || ''} 个</button>
@@ -183,12 +213,14 @@ export function AssetPicker({ onClose, onPick, folder, exclude = [] }) {
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">全部类型</option><option value="image">图片</option><option value="video">视频</option>
         </select>
+        {use && <label className="d-check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />只看{useLabel(use)}和通用的</label>}
       </div>
       <div className="grid picker">
         {list.filter((a) => !exclude.includes(a.id)).map((a) => (
           <div key={a.id} className={'tile' + (sel.find((x) => x.id === a.id) ? ' selected' : '')} onClick={() => toggle(a)}>
             <Thumb asset={a} size={110} />
             <div className="small ellipsis">{a.title || a.storage_key}</div>
+            <div className="small muted ellipsis">{(a.channels || []).length ? a.channels.map(useLabel).join(' · ') : '通用'}</div>
           </div>
         ))}
         {!list.length && <p className="muted">素材库还是空的，点下面“上传新的”。</p>}
