@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, must } from './supabase'
 import { go } from './App'
 import { deleteFromR2 } from './upload'
-import { Field, ListInput, Thumb, UploadButton, Modal, toast, saveImage, isPhone, USES, useLabel, UseChips } from './ui'
+import { Field, ListInput, Thumb, UploadButton, Modal, toast, saveImage, isPhone, useLabel, UseChips, useFolders, loadFolders } from './ui'
 
 const KIND = { image: '图片', video: '视频', model_3d: '3D', document: '文档' }
 const size = (b) => (b == null ? '' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB')
@@ -27,14 +27,54 @@ export default function Assets() {
   const shown = (list || []).filter((a) => !q || [a.title, a.storage_key, a.source, ...(a.tags || [])].join(' ').toLowerCase().includes(q.toLowerCase()))
   const allTags = [...new Set((list || []).flatMap((a) => a.tags || []))].sort()
 
-  // 栏目：小红书 / 朋友圈 / 电商 一直在，别的平台有素材才出现，最后是“通用”（没标用途的）。
-  // 一张图标了几个用途，就在几个栏目里都出现。
-  const others = [...new Set(shown.flatMap((a) => a.channels || []))].filter((u) => !USES.some(([k]) => k === u))
+  // 栏目 = asset_folders 里的文件夹（可以新建、改名、排序、删除），最后是“通用”（不在任何栏目里的）。
+  // 一张图在几个栏目里，就在几个栏目里都出现。
+  const folders = useFolders()
+  const unknown = [...new Set(shown.flatMap((a) => a.channels || []))].filter((k) => !folders.some((f) => f.key === k))
   const sections = [
-    ...USES.map(([k, label]) => ({ key: k, label, items: shown.filter((a) => (a.channels || []).includes(k)), use: k })),
-    ...others.map((k) => ({ key: k, label: useLabel(k), items: shown.filter((a) => (a.channels || []).includes(k)), use: k })),
-    { key: '_none', label: '通用（没标用途）', items: shown.filter((a) => !(a.channels || []).length) },
+    ...folders.map((f) => ({ key: f.key, label: f.name, folder: f, use: f.key, items: shown.filter((a) => (a.channels || []).includes(f.key)) })),
+    ...unknown.map((k) => ({ key: k, label: useLabel(k), use: k, items: shown.filter((a) => (a.channels || []).includes(k)) })),
+    { key: '_none', label: '通用（不在任何栏目里）', items: shown.filter((a) => !(a.channels || []).length) },
   ]
+  const [managing, setManaging] = useState(null) // 正在管理哪个栏目（显示 改名/排序/删除）
+
+  async function newFolder() {
+    const name = prompt('新栏目叫什么？（如 滑雪、春节活动、客户反馈）')?.trim()
+    if (!name) return
+    if (folders.some((f) => f.name === name)) return toast('已经有叫“' + name + '”的栏目了', 'error')
+    const key = 'f_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
+    try {
+      await must(supabase.from('asset_folders').insert({ key, name: name.slice(0, 40), sort_order: Math.max(0, ...folders.map((f) => f.sort_order)) + 1 }))
+      await loadFolders()
+      setHiddenSecs((h) => h.filter((x) => x !== key))
+      toast('已新建栏目「' + name + '」，可以把图拖进去，或在里面上传')
+    } catch (e) { toast(e.message, 'error') }
+  }
+  async function renameFolder(f) {
+    const name = prompt('改名', f.name)?.trim()
+    if (!name || name === f.name) return
+    try { await must(supabase.from('asset_folders').update({ name: name.slice(0, 40) }).eq('key', f.key)); await loadFolders() }
+    catch (e) { toast(e.message, 'error') }
+  }
+  async function moveFolder(f, dir) {
+    const order = [...folders]
+    const i = order.findIndex((x) => x.key === f.key), j = i + dir
+    if (j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j], order[i]]
+    try {
+      await Promise.all(order.map((x, n) => (x.sort_order === n ? null : supabase.from('asset_folders').update({ sort_order: n }).eq('key', x.key))))
+      await loadFolders()
+    } catch (e) { toast(e.message, 'error') }
+  }
+  async function deleteFolder(f, count) {
+    if (!confirm(`删除栏目「${f.name}」？\n里面的 ${count} 张图不会删，只是不再在这个栏目里（只在这个栏目的会回到“通用”）。`)) return
+    try {
+      await must(supabase.rpc('delete_asset_folder', { p_key: f.key }))
+      await loadFolders(); setManaging(null); load()
+      toast('已删除栏目「' + f.name + '」')
+    } catch (e) { toast(e.message, 'error') }
+  }
+
   // 收起（只剩栏目名）和隐藏（整栏都看不到）分开记，都存在这台设备上
   const saved = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]') } catch { return [] } }
   const [collapsed, setCollapsed] = useState(() => saved('assets.collapsed'))
@@ -93,8 +133,9 @@ export default function Assets() {
             {hiddenSecs.includes(sec.key) ? '' : '✓ '}{sec.use ? sec.label : '通用'} {sec.items.length}
           </button>
         ))}
+        <button className="chip new-folder" onClick={newFolder}>+ 新建栏目</button>
       </div>
-      <p className="hint">一张图可以同时用在几个地方，会在几个栏里都出现。把图拖到别的栏目 = 移过去；按住 ⌥（Alt）拖 = 两个栏目都放；拖到“通用” = 去掉原来的用途。手机上点开图片改“用在哪”。在某一栏里上传的会自动标上那个用途。</p>
+      <p className="hint">栏目可以自己新建；点栏目右边的 ⋯ 改名、排序、删除。一张图可以同时在几个栏目里。把图拖到别的栏目 = 移过去；按住 ⌥（Alt）拖 = 两个栏目都放；拖到“通用” = 移出原来的栏目。手机上点开图片改“放在哪些栏目”。在某一栏里上传的会自动放进那一栏。</p>
       {list === null ? <p className="muted">加载中…</p> : sections.filter((sec) => !hiddenSecs.includes(sec.key)).map((sec) => {
         const open = !collapsed.includes(sec.key)
         return (
@@ -110,7 +151,18 @@ export default function Assets() {
               <span className="spacer" />
               <UploadButton folder="library" channels={sec.use ? [sec.use] : []} onUploaded={added} label={'上传到' + (sec.use ? sec.label : '通用')} />
               <button className="ghost small" onClick={() => toggleHidden(sec.key)} title="完全隐藏这一栏（上面“显示的栏目”里可以再打开）">隐藏</button>
+              {sec.folder && <button className="ghost small" onClick={() => setManaging(managing === sec.key ? null : sec.key)} title="改名、排序、删除" aria-label="管理栏目">⋯</button>}
             </div>
+            {sec.folder && managing === sec.key && (
+              <div className="sec-manage">
+                <button className="small" onClick={() => renameFolder(sec.folder)}>改名</button>
+                <button className="small" onClick={() => moveFolder(sec.folder, -1)}>上移</button>
+                <button className="small" onClick={() => moveFolder(sec.folder, 1)}>下移</button>
+                {sec.folder.builtin
+                  ? <span className="small muted">内置栏目（自动标记用到它）不能删，可以改名或隐藏</span>
+                  : <button className="small danger" onClick={() => deleteFolder(sec.folder, sec.items.length)}>删除栏目</button>}
+              </div>
+            )}
             {open && (
               <div className="grid">
                 {sec.items.map((a) => {
@@ -175,8 +227,8 @@ function AssetEdit({ asset, onClose, onSaved }) {
         {a.kind === 'video' ? <video src={a.url} controls /> : a.kind === 'image' ? <img src={a.url} alt="" /> : null}
       </div>
       <div className="form">
-        <Field label="用在哪（可多选，都不选 = 通用）" wide group>
-          <UseChips value={a.channels || []} onChange={(v) => set('channels', v)} extra={asset.channels || []} />
+        <Field label="放在哪些栏目（可多选，都不选 = 通用）" wide group>
+          <UseChips value={a.channels || []} onChange={(v) => set('channels', v)} />
         </Field>
         <Field label="标题" wide><input value={a.title ?? ''} onChange={(e) => set('title', e.target.value)} /></Field>
         <Field label="alt 文字（给网站/搜索引擎看的描述）" wide><input value={a.alt ?? ''} onChange={(e) => set('alt', e.target.value)} /></Field>

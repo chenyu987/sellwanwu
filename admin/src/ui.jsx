@@ -16,30 +16,51 @@ export function Toaster() {
   return <div className="toasts">{items.map((t) => <div key={t.id} className={'toast ' + t.kind}>{t.text}</div>)}</div>
 }
 
-// ---------- 素材用途（用在哪：小红书 / 朋友圈 / 电商 …，可多选，空 = 通用） ----------
-export const USES = [['xiaohongshu', '小红书'], ['wechat_moments', '朋友圈'], ['ecommerce', '电商']]
-const OTHER_USES = { wechat_official: '公众号', wechat_channels: '视频号', douyin: '抖音', weibo: '微博', instagram: 'Instagram',
-  tiktok: 'TikTok', facebook: 'Facebook', pinterest: 'Pinterest', youtube: 'YouTube', x: 'X', email: '邮件', other: '其他' }
-export const useLabel = (u) => Object.fromEntries(USES)[u] || OTHER_USES[u] || u
-// 把用途加到这些素材上（已经有的不动）
+// ---------- 素材库栏目（文件夹，表 asset_folders，可以自己建）。assets.channels 里存栏目 key，可多选，空 = 通用 ----------
+const PLATFORM_NAMES = { xiaohongshu: '小红书', wechat_moments: '朋友圈', ecommerce: '电商', wechat_official: '公众号', wechat_channels: '视频号',
+  douyin: '抖音', weibo: '微博', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', pinterest: 'Pinterest',
+  youtube: 'YouTube', x: 'X', email: '邮件', other: '其他' }
+let folderCache = null
+const folderSubs = new Set()
+export async function loadFolders() {
+  folderCache = await must(supabase.from('asset_folders').select('*').order('sort_order').order('created_at'))
+  folderSubs.forEach((f) => f(folderCache))
+  return folderCache
+}
+// 所有页面共用一份栏目列表；改完调 loadFolders() 大家一起更新
+export function useFolders() {
+  const [list, setList] = useState(folderCache || [])
+  useEffect(() => {
+    folderSubs.add(setList)
+    if (!folderCache) loadFolders().catch((e) => toast(e.message, 'error'))
+    return () => folderSubs.delete(setList)
+  }, [])
+  return list
+}
+export const useLabel = (k) => folderCache?.find((f) => f.key === k)?.name || PLATFORM_NAMES[k] || k
+// 把这些素材放进某个栏目（已经在的不动）；帖子平台的栏目没有时数据库会自动建
 export async function addUse(assets, use) {
   if (!use) return
+  let changed = false
   for (const a of assets) {
     if ((a.channels || []).includes(use)) continue
     const channels = [...(a.channels || []), use]
     const { error } = await supabase.from('assets').update({ channels }).eq('id', a.id)
-    if (!error) a.channels = channels
+    if (!error) { a.channels = channels; changed = true }
   }
+  if (changed && !folderCache?.some((f) => f.key === use)) loadFolders().catch(() => {})
 }
-export function UseChips({ value = [], onChange, extra = [] }) {
-  const all = [...USES.map(([k]) => k), ...extra.filter((k) => !USES.some(([u]) => u === k))]
+export function UseChips({ value = [], onChange }) {
+  const folders = useFolders()
+  const keys = [...folders.map((f) => f.key), ...value.filter((k) => !folders.some((f) => f.key === k))]
   return (
     <div className="use-chips">
-      {all.map((k) => {
+      {keys.map((k) => {
         const on = value.includes(k)
         return <button type="button" key={k} className={'chip' + (on ? ' on' : '')}
           onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}>{on ? '✓ ' : ''}{useLabel(k)}</button>
       })}
+      {!keys.length && <span className="small muted">还没有栏目，去素材库新建</span>}
     </div>
   )
 }

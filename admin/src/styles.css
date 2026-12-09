@@ -257,3 +257,5 @@ table.variants select { max-width: 150px; }
 .asset-sec.drop-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: var(--soft); }
 .drop-hint { color: var(--accent); font-weight: 600; }
 .asset-sec .tile[draggable] { cursor: grab; }
+.sec-switch .new-folder { border-style: dashed; color: var(--accent); text-decoration: none !important; opacity: 1 !important; }
+.sec-manage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 4px 22px; }

@@ -385,7 +385,7 @@ export default function Designer({ id }) {
           <div className="card">
             <h3>画布</h3>
             <div className="form">
-              <Field label="用在哪（可多选）" wide group>
+              <Field label="放在哪些栏目（可多选）" wide group>
                 <UseChips value={uses} onChange={setUses} />
               </Field>
               <Field label="比例 / 尺寸">
