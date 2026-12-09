@@ -17,14 +17,75 @@ export function Toaster() {
 }
 
 // ---------- 小部件 ----------
-export function Field({ label, hint, required, children, wide, group }) {
-  const Tag = group ? 'div' : 'label'
+export function Field({ label, hint, required, children, wide, group, action }) {
+  const Tag = group || action ? 'div' : 'label'
   return (
     <Tag className={'field' + (wide ? ' wide' : '')}>
-      <span className="label">{label}{required && <i className="req">*</i>}</span>
+      <span className="label">{label}{required && <i className="req">*</i>}{action && <span className="field-action">{action}</span>}</span>
       {children}
       {hint && <span className="hint">{hint}</span>}
     </Tag>
+  )
+}
+
+// 存图片：手机上弹出系统分享面板（选“存储图像”就进相册），电脑上直接下载
+export const isPhone = () => matchMedia('(pointer: coarse)').matches && /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent)
+export async function saveImage(blobOrUrl, name = 'image.jpg') {
+  const blob = typeof blobOrUrl === 'string'
+    ? await fetch(blobOrUrl + (blobOrUrl.includes('?') ? '&' : '?') + 'dl=1').then((r) => { if (!r.ok) throw new Error('图片下载失败'); return r.blob() })
+    : blobOrUrl
+  const file = new File([blob], name.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'image.jpg', { type: blob.type || 'image/jpeg' })
+  if (isPhone() && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return 'shared' } catch (e) { if (e.name === 'AbortError') return 'cancelled' }
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file); a.download = file.name
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  return 'downloaded'
+}
+
+// 一键复制
+export function CopyButton({ text, label = '复制', done = '已复制', className = 'ghost small' }) {
+  const [ok, setOk] = useState(false)
+  const empty = !text
+  return (
+    <button type="button" className={className} disabled={empty} title={empty ? '没有内容' : undefined}
+      onClick={() => navigator.clipboard.writeText(text).then(() => { setOk(true); toast(done); setTimeout(() => setOk(false), 1500) })}>
+      {ok ? '✓ 已复制' : label}
+    </button>
+  )
+}
+
+// 话题标签：一个个分开的小块，回车 / 逗号 / 空格添加，× 删除，退格删最后一个
+export function TagInput({ value, onChange, placeholder, suggestions = [], prefix = '#' }) {
+  const [text, setText] = useState('')
+  const tags = value || []
+  const id = useRef('tags-' + Math.random().toString(36).slice(2)).current
+  const add = (raw) => {
+    const more = raw.split(/[,，\s#]+/).map((x) => x.trim()).filter(Boolean)
+    if (more.length) onChange([...new Set([...tags, ...more])])
+    setText('')
+  }
+  return (
+    <div className="tag-input" onClick={(e) => e.currentTarget.querySelector('input')?.focus()}>
+      {tags.map((t, i) => (
+        <span key={t} className="tag">
+          {prefix}{t}
+          <button type="button" className="tag-x" aria-label={'删除 ' + t}
+            onClick={(e) => { e.stopPropagation(); onChange(tags.filter((_, j) => j !== i)) }}>×</button>
+        </span>
+      ))}
+      <input list={id} value={text} placeholder={tags.length ? '' : placeholder}
+        onChange={(e) => (/[,，\s]$/.test(e.target.value) ? add(e.target.value) : setText(e.target.value))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); add(text) }
+          else if (e.key === 'Backspace' && !text && tags.length) onChange(tags.slice(0, -1))
+        }}
+        onBlur={() => text && add(text)}
+        onPaste={(e) => { const t = e.clipboardData.getData('text'); if (/[,，\s#]/.test(t.trim())) { e.preventDefault(); add(text + t) } }} />
+      <datalist id={id}>{suggestions.filter((x) => !tags.includes(x)).map((x) => <option key={x} value={x} />)}</datalist>
+    </div>
   )
 }
 
@@ -39,15 +100,17 @@ export function ListInput({ value, onChange, placeholder }) {
   )
 }
 
-export function Thumb({ asset, size = 72 }) {
-  if (!asset) return <div className="thumb empty" style={{ width: size, height: size }} />
+// size 是宽；height 不给就是正方形
+export function Thumb({ asset, size = 72, height }) {
+  const st = { width: size, height: height ?? size }
+  if (!asset) return <div className="thumb empty" style={st} />
   if (asset.kind === 'video') {
-    return <video className="thumb" src={asset.url} style={{ width: size, height: size }} muted preload="metadata" />
+    return <video className="thumb" src={asset.url} style={st} muted preload="metadata" />
   }
   if (asset.kind !== 'image') {
-    return <div className="thumb empty" style={{ width: size, height: size }}>{asset.kind}</div>
+    return <div className="thumb empty" style={st}>{asset.kind}</div>
   }
-  return <img className="thumb" src={asset.url} alt={asset.alt || asset.title || ''} style={{ width: size, height: size }} loading="lazy" />
+  return <img className="thumb" src={asset.url} alt={asset.alt || asset.title || ''} style={st} loading="lazy" />
 }
 
 export function Modal({ title, onClose, children, footer }) {

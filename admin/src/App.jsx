@@ -4,6 +4,7 @@ import { Toaster } from './ui'
 import Products from './Products'
 import Posts from './Posts'
 import Assets from './Assets'
+import Designer from './Designer'
 
 // 简单的 # 路由：#/products、#/products/<id>、#/posts/new ...
 function useRoute() {
@@ -132,7 +133,7 @@ export default function App() {
         <b className="brand">商品总库</b>
         <nav>
           {tabs.map(([k, label]) => (
-            <a key={k} href={'#/' + k} className={section === k ? 'active' : ''}>{label}</a>
+            <a key={k} href={'#/' + k} className={section === k || (k === 'assets' && section === 'design') ? 'active' : ''}>{label}</a>
           ))}
         </nav>
         <span className="spacer" />
@@ -142,6 +143,7 @@ export default function App() {
       <main>
         {section === 'posts' ? <Posts id={id} /> :
          section === 'assets' ? <Assets /> :
+         section === 'design' ? <Designer id={id} /> :
          <Products id={id} />}
       </main>
       <Toaster />
