@@ -10,7 +10,7 @@ const ACCOUNT_ID = "e2a2c61d0baf2f51efe050f42fb0c616";
 const BUCKET = "sellwanwu-media";
 const PUBLIC_BASE = "https://pub-01bf8390a3be447a90736ed7d086efe7.r2.dev";
 const ENDPOINT = `https://${ACCOUNT_ID}.r2.cloudflarestorage.com/${BUCKET}`;
-const ADMIN = "https://chenyu987.github.io/sellwanwu/#";
+const ADMIN = "https://sellwanwu.lucas-yu-chen.workers.dev/#";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -169,6 +169,15 @@ const tools: Tool[] = [
           }))));
         }
       }
+      { // 用在这个帖子 = 用在这个平台：给帖子的图补上用途
+        const post = must(await db.from("marketing_posts").select("channel").eq("id", id).single()) as Any;
+        const pas = must(await db.from("post_assets").select("asset:assets(id, channels)").eq("post_id", id)) as Any[];
+        for (const { asset } of pas) {
+          if (asset && post.channel && !(asset.channels || []).includes(post.channel)) {
+            await db.from("assets").update({ channels: [...(asset.channels || []), post.channel] }).eq("id", asset.id);
+          }
+        }
+      }
       if (a.product_ids) {
         must(await db.from("post_products").delete().eq("post_id", id));
         if (a.product_ids.length) must(await db.from("post_products").insert(a.product_ids.map((p: string) => ({ post_id: id, product_id: p }))));
@@ -219,7 +228,7 @@ const tools: Tool[] = [
           kind: item.kind, url, storage_key: key, mime_type: type, bytes: buf.length,
           width: size?.width ?? item.width, height: size?.height ?? item.height, duration_s: item.duration_s ?? null,
           title: `${post.title || post.note_id} ${item.kind === "video" ? "视频" : "图" + (i + 1)}`,
-          source, tags: ["小红书"],
+          source, tags: ["小红书"], channels: ["xiaohongshu"],
         }, { onConflict: "storage_key" }).select("id").single()) as Any;
         links.push({ post_id: postId, asset_id: asset.id, role: i === 0 ? "cover" : item.kind === "video" ? "video" : "image", sort_order: i });
       }
@@ -236,22 +245,26 @@ const tools: Tool[] = [
   },
   {
     name: "search_assets",
-    description: "搜素材库（图片/视频，文件在 R2）。按标题/标签/来源搜，可按标签、类型筛选。给帖子配图前用它找 asset_id。",
+    description: "搜素材库（图片/视频，文件在 R2）。按标题/标签/来源搜，可按栏目、标签、类型筛选。" +
+      "素材库分栏目（文件夹）：channels 里是栏目 key（内置 xiaohongshu 小红书 / wechat_moments 朋友圈 / ecommerce 电商，用户还会自己建，用 list_asset_folders 看），一张图可以在几个栏目里，空 = 通用。给帖子配图前用它找 asset_id。",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string" },
-        tag: { type: "string", description: "如 帖子背景、小红书" },
+        use: { type: "string", description: "只看这个栏目 key 里的（include_general 时也包含通用的），如 xiaohongshu / wechat_moments / ecommerce 或自建栏目的 key" },
+        include_general: { type: "boolean", default: true, description: "按栏目筛时是否也包含不在任何栏目里的通用素材" },
+        tag: { type: "string", description: "如 帖子背景、成图" },
         kind: { type: "string", enum: ["image", "video", "model_3d", "document"] },
         limit: { type: "integer", minimum: 1, maximum: 100, default: 30 },
       },
     },
     annotations: { readOnlyHint: true },
     async run(a) {
-      let q = db.from("assets").select("id, kind, url, title, alt, tags, source, width, height, bytes, created_at, product_media(product_id), post_assets(post_id)")
+      let q = db.from("assets").select("id, kind, url, title, alt, tags, channels, source, width, height, bytes, created_at, derived_from, product_media(product_id), post_assets(post_id)")
         .order("created_at", { ascending: false }).limit(a.limit ?? 30);
       if (a.kind) q = q.eq("kind", a.kind);
       if (a.tag) q = q.contains("tags", [a.tag]);
+      if (a.use) q = a.include_general === false ? q.contains("channels", [a.use]) : q.or(`channels.cs.{${a.use}},channels.eq.{}`);
       if (a.query) q = q.or(`title.ilike.${like(a.query)},source.ilike.${like(a.query)},alt.ilike.${like(a.query)}`);
       return (must(await q) as Any[]).map(({ product_media, post_assets, ...x }) => ({
         ...x, used_by_products: product_media.length, used_by_posts: post_assets.length,
@@ -260,19 +273,20 @@ const tools: Tool[] = [
   },
   {
     name: "update_asset",
-    description: "改素材的标题、alt 文字、标签、来源（不改文件本身）。",
+    description: "改素材的标题、alt 文字、标签、所在栏目、来源（不改文件本身）。",
     inputSchema: {
       type: "object",
       properties: {
         id: { type: "string" }, title: { type: "string" }, alt: { type: "string" },
         tags: { type: "array", items: { type: "string" }, description: "整体替换标签" },
+        channels: { type: "array", items: { type: "string" }, description: "整体替换所在栏目（栏目 key，见 list_asset_folders；可多选，空数组 = 通用）" },
         source: { type: "string" },
       },
       required: ["id"],
     },
     async run(a) {
-      const row: Any = Object.fromEntries(["title", "alt", "tags", "source"].filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
-      return must(await db.from("assets").update(row).eq("id", a.id).select("id, title, alt, tags, source, url").single());
+      const row: Any = Object.fromEntries(["title", "alt", "tags", "channels", "source"].filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
+      return must(await db.from("assets").update(row).eq("id", a.id).select("id, title, alt, tags, channels, source, url").single());
     },
   },
   {
@@ -285,6 +299,7 @@ const tools: Tool[] = [
         title: { type: "string" },
         alt: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
+        channels: { type: "array", items: { type: "string" }, description: "放进哪些栏目（栏目 key，见 list_asset_folders），可多选；不给 = 通用" },
         source: { type: "string", description: "来源和授权，如 “Wikimedia Commons CC0 · 作者 · 原图链接”" },
       },
       required: ["url", "title"],
@@ -308,8 +323,37 @@ const tools: Tool[] = [
       return must(await db.from("assets").insert({
         kind: type.startsWith("video/") ? "video" : "image", url, storage_key: key, mime_type: type, bytes: buf.length,
         width: size?.width ?? null, height: size?.height ?? null,
-        title: a.title, alt: a.alt ?? null, tags: a.tags ?? [], source: a.source ?? a.url,
-      }).select("id, title, url, width, height, bytes, tags, source").single());
+        title: a.title, alt: a.alt ?? null, tags: a.tags ?? [], channels: a.channels ?? [], source: a.source ?? a.url,
+      }).select("id, title, url, width, height, bytes, tags, channels, source").single());
+    },
+  },
+  {
+    name: "list_asset_folders",
+    description: "列出素材库的栏目（文件夹）：key、名字、顺序、每个栏目里有几张图。内置 xiaohongshu 小红书 / wechat_moments 朋友圈 / ecommerce 电商，其它是用户自己建的。",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true },
+    async run() {
+      const [folders, assets] = await Promise.all([
+        db.from("asset_folders").select("key, name, sort_order, builtin").order("sort_order"),
+        db.from("assets").select("channels"),
+      ]);
+      const rows = must(assets as Any) as Any[];
+      return (must(folders as Any) as Any[]).map((f) => ({ ...f, count: rows.filter((r) => (r.channels || []).includes(f.key)).length }))
+        .concat([{ key: null, name: "通用（不在任何栏目里）", count: rows.filter((r) => !(r.channels || []).length).length }]);
+    },
+  },
+  {
+    name: "create_asset_folder",
+    description: "在素材库新建一个栏目（文件夹），返回它的 key；之后用 update_asset / add_asset_from_url 的 channels 把图放进去。同名栏目已存在就直接返回那个。",
+    inputSchema: { type: "object", properties: { name: { type: "string", description: "栏目名，如 滑雪、春节活动" } }, required: ["name"] },
+    async run(a) {
+      const name = String(a.name || "").trim().slice(0, 40);
+      if (!name) throw new Error("栏目名不能为空");
+      const found = must(await db.from("asset_folders").select("key, name, sort_order, builtin").eq("name", name).maybeSingle());
+      if (found) return { existed: true, ...(found as Any) };
+      const max = must(await db.from("asset_folders").select("sort_order").order("sort_order", { ascending: false }).limit(1)) as Any[];
+      const key = "f_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      return { created: true, ...(must(await db.from("asset_folders").insert({ key, name, sort_order: (max[0]?.sort_order ?? 0) + 1 }).select("key, name, sort_order, builtin").single()) as Any) };
     },
   },
   {
@@ -332,7 +376,7 @@ const INSTRUCTIONS = `sellwanwu 跨境电商的营销后台。
 - 帖子（marketing_posts）：origin=own 是自己的帖子，origin=collected 是收藏的别人的帖子（主要是小红书），收藏帖子的用途是写新帖子时参考文字。
 - 写新帖子：先 search_posts(origin=collected) 找参考，再 save_post 新建（默认草稿），把参考帖子放进 reference_post_ids；用户在管理页面写帖子页上方能并排看到这些参考。
 - 用户发小红书链接说“存下来/存成素材/更新这个帖子”时用 save_xhs_post。
-- 配图用 search_assets 找 asset_id，save_post 的 assets 第一张当封面。
+- 素材库分栏目（文件夹）：assets.channels 里是栏目 key，内置 xiaohongshu 小红书 / wechat_moments 朋友圈 / ecommerce 电商，用户也会自己建（list_asset_folders 看、create_asset_folder 建），一张图可以在几个栏目里，空 = 通用。给某个平台配图时 search_assets(use=那个栏目) 找 asset_id；save_post 的 assets 第一张当封面，存完会自动把图放进帖子平台的栏目。
 - 每次存完把 admin_url 给用户。不能删除东西：要删让用户去管理页面。`;
 
 // ---------------------------------------------------------------- 协议

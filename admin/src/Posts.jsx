@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, must } from './supabase'
-import { Field, TagInput, CopyButton, Thumb, AssetPicker, UploadButton, Modal, toast, move } from './ui'
+import { Field, TagInput, CopyButton, Thumb, AssetPicker, UploadButton, Modal, toast, move, addUse } from './ui'
 import { go } from './App'
 
 export const CHANNELS = {
@@ -167,6 +167,7 @@ function PostEditor({ id: rawId }) {
       const pid = saved.id
       await must(supabase.from('post_assets').delete().eq('post_id', pid))
       if (assets.length) await must(supabase.from('post_assets').insert(assets.map((a, i) => ({ post_id: pid, asset_id: a.asset.id, role: a.role, sort_order: i }))))
+      if (p.origin !== 'collected') await addUse(assets.map((a) => a.asset), p.channel) // 用在这个帖子 = 用在这个平台
       await must(supabase.from('post_products').delete().eq('post_id', pid))
       if (productIds.length) await must(supabase.from('post_products').insert(productIds.map((x) => ({ post_id: pid, product_id: x }))))
       await must(supabase.from('post_references').delete().eq('post_id', pid))
@@ -260,10 +261,10 @@ function PostEditor({ id: rawId }) {
 
       <div className="card">
         <div className="bar"><h3>配图 / 视频</h3><span className="spacer" />
-          <UploadButton folder={folder} onUploaded={(a) => addAssets([a])} />
+          <UploadButton folder={folder} channels={[p.channel]} onUploaded={(a) => addAssets([a])} />
           <button onClick={() => setPicker(true)}>从素材库选</button>
         </div>
-        {picker && <AssetPicker folder={folder} exclude={assets.map((a) => a.asset.id)} onClose={() => setPicker(false)} onPick={addAssets} />}
+        {picker && <AssetPicker folder={folder} use={p.channel} exclude={assets.map((a) => a.asset.id)} onClose={() => setPicker(false)} onPick={addAssets} />}
         <div className="grid">
           {assets.map((a, i) => (
             <div key={a.asset.id} className="tile">

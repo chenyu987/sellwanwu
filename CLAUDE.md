@@ -3,7 +3,8 @@
 项目说明见 [README.md](README.md) 和 [docs/product-master.md](docs/product-master.md)。
 
 - Supabase 项目 id：`ewromaqbzsurhykjlncc`（`product-master`）。改表结构：在 `supabase/migrations/` 加文件，并用 Supabase MCP `apply_migration` 应用到线上；应用后把文件名的时间戳改成 `list_migrations` 里的版本号。
-- 管理页面：`admin/`（React + Vite），本地启动 `cd admin && npm run dev` → http://localhost:5173（`.claude/launch.json` 里叫 `admin`）。
+- 管理页面：`admin/`（React + Vite），本地启动 `cd admin && npm run dev` → http://localhost:5173（`.claude/launch.json` 里叫 `admin`）。线上 https://sellwanwu.lucas-yu-chen.workers.dev（Cloudflare Workers 静态网站，`admin/wrangler.jsonc`）；发布：`cd admin && npm run build && npx wrangler deploy`。每次构建有新版本号（`version.json`），已打开的页面 / 加到主屏幕、Dock 的 App 会提示“有新版本 · 点这里更新”。
+- Logo 是“层”（四层菱形，深色/浅色两版，`admin/public/logo*.svg`；`logo.svg` 跟系统深浅色自动换）。改 logo 要重新生成 `apple-touch-icon.png`、`icon-*.png`、`favicon.png`，而且已经加到主屏幕/Dock 的要重新添加。
 
 ## 收藏小红书帖子（“把这个存成素材 / 存下来 / 更新这个帖子”）
 
@@ -27,3 +28,4 @@ node tools/save-xhs.mjs "<用户贴的整段分享文字或链接>"
 - 远程 MCP 服务器 `supabase/functions/sellwanwu-mcp`（index.ts + xhs.ts），连接方法见 README「让 AI 操作」。口令在 `.env` 的 `SELLWANWU_MCP_TOKEN`，**别打印、别写进代码或提交**；数据库 `mcp_tokens` 只存 sha256。部署时 `verify_jwt: false`。`xhs.ts` 的抓取规则和 `tools/save-xhs.mjs` 要保持一致（两边都改）。
 - 小红书话题单独存在 `hashtags`，正文里不留 `#话题`。
 - 素材图加字编辑器在 `admin/src/Designer.jsx`（路由 `#/design/<asset id>`），成图存在 assets：`derived_from` = 底图，`design` = 图层 JSON（见 `*_009_asset_designs.sql`）。
+- 素材库栏目（文件夹）在表 `asset_folders`（用户可以新建/改名/排序/删除，内置 xiaohongshu / wechat_moments / ecommerce 不能删），图在哪些栏目里存在 `assets.channels`（栏目 key，可多选，空 = 通用；见 `*_010_asset_channels.sql`、`*_011_asset_folders.sql`）。删栏目用 `delete_asset_folder(key)`。新存的素材按场景放进栏目（小红书抓的图 = xiaohongshu）。

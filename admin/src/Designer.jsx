@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, must } from './supabase'
 import { uploadFile, deleteFromR2 } from './upload'
-import { Field, toast, saveImage, isPhone } from './ui'
+import { Field, toast, saveImage, isPhone, UseChips } from './ui'
 import { go } from './App'
 
 const BASE = 1080 // 字号等都按 1080 宽来记，换比例/尺寸时按比例缩放
@@ -189,6 +189,7 @@ export default function Designer({ id }) {
   const [design, setDesign] = useState(null)
   const [sel, setSel] = useState(null)
   const [title, setTitle] = useState('')
+  const [uses, setUses] = useState(['xiaohongshu'])
   const [saving, setSaving] = useState(false)
   const canvas = useRef(null)
   const boxes = useRef([])
@@ -201,7 +202,7 @@ export default function Designer({ id }) {
       let b = a
       if (a.design && a.derived_from) {
         b = await must(supabase.from('assets').select('*').eq('id', a.derived_from).single())
-        setAsset(a); setDesign(a.design); setTitle(a.title || '')
+        setAsset(a); setDesign(a.design); setTitle(a.title || ''); setUses(a.channels || [])
       } else {
         const first = { ...LAYER, id: uid(), y: 0.2, text: '在这里写标题', ...PRESETS[0].s }
         setDesign({ ratio: '3:4', fit: { x: 0.5, y: 0.5, zoom: 1 }, overlay: { kind: 'none', strength: 0.35 }, layers: [first] })
@@ -329,7 +330,7 @@ export default function Designer({ id }) {
       const file = new File([blob], (title || 'design') + '.jpg', { type: 'image/jpeg' })
       const fresh = await uploadFile(file, {
         folder: 'library', title: title || null,
-        tags: [...new Set([...(asset?.tags || []), '成图'])],
+        tags: [...new Set([...(asset?.tags || []), '成图'])], channels: uses,
         source: `在「${base.title || '素材'}」上加字`,
       })
       if (asset && !asNew) { // 覆盖：把新文件换到原来那条上（帖子里引用的还是同一条），删掉旧文件
@@ -338,7 +339,7 @@ export default function Designer({ id }) {
         try {
           await must(supabase.from('assets').update({
             url: fresh.url, storage_key: fresh.storage_key, bytes: fresh.bytes, width: fresh.width, height: fresh.height,
-            title: title || null, design,
+            title: title || null, design, channels: uses,
           }).eq('id', asset.id))
         } catch (e) { await deleteFromR2(fresh.storage_key); throw e }
         await deleteFromR2(asset.storage_key)
@@ -384,6 +385,9 @@ export default function Designer({ id }) {
           <div className="card">
             <h3>画布</h3>
             <div className="form">
+              <Field label="放在哪些栏目（可多选）" wide group>
+                <UseChips value={uses} onChange={setUses} />
+              </Field>
               <Field label="比例 / 尺寸">
                 <select value={design.ratio} onChange={(e) => setD({ ratio: e.target.value })}>
                   {Object.entries(RATIOS).map(([k, r]) => <option key={k} value={k}>{r.label}{r.w ? ` ${r.w}×${r.h}` : ''}</option>)}

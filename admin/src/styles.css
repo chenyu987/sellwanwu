@@ -241,3 +241,29 @@ table.variants select { max-width: 150px; }
   .tag { font-size: 14px; padding: 4px 4px 4px 12px; }
   .tag-x { padding: 2px 8px; font-size: 17px; }
 }
+
+/* 素材库按用途分栏 */
+.asset-sec { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin-bottom: 12px; padding: 6px 12px 12px; }
+.asset-sec.closed { padding-bottom: 6px; }
+.asset-sec-head { display: flex; align-items: center; gap: 8px; }
+.sec-toggle { font-size: 15px; padding: 6px 4px; color: var(--text); }
+.sec-toggle .caret { display: inline-block; width: 14px; color: var(--muted); }
+.asset-sec .grid { margin-top: 6px; }
+.use-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.use-chips .chip { border: 1px solid var(--line); padding: 5px 12px; font-size: 13px; max-width: none; }
+.sec-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.sec-switch .chip { border: 1px solid var(--line); padding: 4px 12px; font-size: 13px; }
+.sec-switch .chip:not(.on) { text-decoration: line-through; opacity: .7; }
+.asset-sec.drop-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: var(--soft); }
+.drop-hint { color: var(--accent); font-weight: 600; }
+.asset-sec .tile[draggable] { cursor: grab; }
+.sec-switch .new-folder { border-style: dashed; color: var(--accent); text-decoration: none !important; opacity: 1 !important; }
+.sec-manage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 4px 22px; }
+/* logo、加到主屏幕、更新提示 */
+.brand { display: inline-flex; align-items: center; gap: 8px; }
+.brand img { width: 24px; height: 24px; }
+.login-logo { width: 64px; height: 64px; display: block; margin: 0 auto 12px; }
+body { padding-bottom: env(safe-area-inset-bottom); }
+.update-banner { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60;
+  background: var(--accent); color: var(--accent-text); border: 0; border-radius: 999px; padding: 10px 18px;
+  font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
